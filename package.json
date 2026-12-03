@@ -10,6 +10,7 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
-    "importar": "node scripts/importar-planilha.js"
+    "importar": "node scripts/importar-planilha.js",
+    "exportar": "node scripts/exportar-backup.js"
   }
 }

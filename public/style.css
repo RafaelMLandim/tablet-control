@@ -52,6 +52,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .menu nav a svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .menu nav a:hover { background: var(--fundo); color: var(--texto); }
 .menu nav a.ativa { background: var(--primaria-clara); color: var(--primaria-escura); }
+.backup { margin-top: auto; display: flex; flex-direction: column; gap: 6px; padding: 0 2px; }
+.backup-titulo { font-size: 12px; font-weight: 600; color: var(--texto-2); text-transform: uppercase; letter-spacing: .04em; padding: 0 8px 2px; }
+.backup .btn { width: 100%; justify-content: center; }
 
 /* ---------- conteúdo ---------- */
 main { padding: 28px 32px 48px; width: 100%; min-width: 0; }
@@ -221,6 +224,9 @@ dialog[open] { animation: entra .16s ease-out; }
   .marca > span:last-child { display: none; }
   .menu nav { flex-direction: row; }
   .menu nav a { white-space: nowrap; padding: 8px 10px; }
+  .backup { margin: 0 0 0 auto; flex-direction: row; padding: 0; }
+  .backup-titulo { display: none; }
+  .backup .btn { width: auto; white-space: nowrap; }
   main { padding: 20px 16px 40px; }
   .kpi-valor { font-size: 26px; }
 }

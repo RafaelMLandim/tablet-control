@@ -1,10 +1,11 @@
 /* Controle de Aparelhos — interface */
+import { api, exportarBackup, importarBackup } from './dados.js';
 const $ = (s, r = document) => r.querySelector(s);
 const main = $('#conteudo');
 const dlg = $('#dialogo');
 const dlgForm = $('#dialogo-form');
 
-let E = null;                       // estado vindo do servidor
+let E = null;                       // estado (guardado no navegador)
 const filtros = { busca: '', tipo: '', operacao: '', vinculo: '', situacao: '' };
 
 /* ---------- utilidades ---------- */
@@ -64,20 +65,9 @@ function aviso(msg, erro = false) {
   setTimeout(() => el.remove(), erro ? 5000 : 2600);
 }
 
-async function api(metodo, url, corpo) {
-  const r = await fetch(url, {
-    method: metodo,
-    headers: corpo ? { 'Content-Type': 'application/json' } : {},
-    body: corpo ? JSON.stringify(corpo) : undefined,
-  });
-  const dados = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(dados.erro || 'Não foi possível concluir. Tente de novo.');
-  return dados;
-}
-
 async function carregar() {
   try { E = await api('GET', '/api/estado'); render(); }
-  catch (e) { main.innerHTML = `<p class="vazio">Não foi possível carregar os dados. O servidor está rodando?<br>${esc(e.message)}</p>`; }
+  catch (e) { main.innerHTML = `<p class="vazio">Não foi possível carregar os dados.<br>${esc(e.message)}</p>`; }
 }
 
 /* ---------- navegação ---------- */
@@ -703,6 +693,26 @@ main.addEventListener('click', async e => {
   b.textContent = 'Copiado ✓';
   aviso('Texto copiado. Agora é só colar no WhatsApp.');
   setTimeout(() => { b.textContent = 'Copiar texto'; }, 2000);
+});
+
+/* ---------- backup (arquivo .json) ---------- */
+$('#backup-salvar').addEventListener('click', () => {
+  const blob = new Blob([exportarBackup()], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `backup-aparelhos-${E?.hoje || 'hoje'}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  aviso('Backup salvo na pasta Downloads');
+});
+$('#backup-carregar').addEventListener('click', () => $('#backup-arquivo').click());
+$('#backup-arquivo').addEventListener('change', async e => {
+  const arq = e.target.files[0];
+  e.target.value = '';
+  if (!arq) return;
+  if (E?.aparelhos.length && !confirm('Carregar este backup substitui todos os dados deste navegador. Continuar?')) return;
+  try { const n = importarBackup(await arq.text()); await carregar(); aviso(`Backup carregado: ${n} aparelhos`); }
+  catch (err) { aviso(err.message, true); }
 });
 
 carregar();
