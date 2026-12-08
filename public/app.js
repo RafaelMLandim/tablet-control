@@ -24,6 +24,64 @@ const soma = (lista, f) => lista.reduce((t, x) => t + (f(x) || 0), 0);
 
 const opPorId = id => E.operacoes.find(o => o.id === id);
 const nomeOp = id => (id == null ? 'Sem operação' : opPorId(id)?.nome ?? '—');
+const orcDe = manutId => E.orcamentos.find(o => o.manutencoes.includes(manutId));
+/** Parte de um orçamento que cabe a cada aparelho (valor dividido igualmente). */
+const cotaDe = manutId => { const o = orcDe(manutId); return o ? Math.round((o.valor / o.manutencoes.length) * 100) / 100 : null; };
+/** Manutenções marcadas nas tabelas para entrar no próximo orçamento. */
+const selOrc = new Set();
+const livreOrc = m => !m.saida && !orcDe(m.id);
+const btnOrcamento = () => {
+  if (!E.manutencoes.some(m => !m.saida)) return '';
+  const n = E.manutencoes.filter(m => selOrc.has(m.id) && livreOrc(m)).length;
+  return `<button class="btn pequeno${n ? ' primario' : ''}" data-acao="novo-orcamento">Montar orçamento${n ? ` (${n})` : ''}</button>`;
+};
+/** Caixa de seleção à esquerda do aparelho (desabilitada se já está em um orçamento). */
+const chkOrc = m => {
+  const o = orcDe(m.id);
+  return `<input type="checkbox" class="sel-orc" data-sel-orc="${m.id}" ${o ? `disabled title="Já está no orçamento de ${fmtData(o.data)}"` : 'title="Marcar para o orçamento"'} ${!o && selOrc.has(m.id) ? 'checked' : ''} aria-label="Marcar para o orçamento">`;
+};
+// marcado/parcial é acertado em aplicarBuscaTI(), conforme as linhas visíveis
+const chkOrcTodos = () =>
+  '<input type="checkbox" class="sel-orc" data-sel-orc="todos" title="Marcar todos os aparelhos visíveis" aria-label="Marcar todos os aparelhos visíveis">';
+
+/* ---------- pesquisa nas tabelas de aparelhos na TI ---------- */
+let buscaTI = '';
+/** Minúsculas e sem acento, para "tela" achar "Tela" e "operacao" achar "operação". */
+const norm = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+/** Tudo o que pode ser pesquisado em uma linha de aparelho na TI. */
+function textoBuscaTI(m, a, d) {
+  const o = orcDe(m.id);
+  return norm([
+    a.identificacao, a.tipo, nomeOp(a.operacao_id), a.vinculo, a.responsavel, a.obs,
+    m.defeito, m.defeito_obs, m.obs, m.entrada ? fmtData(m.entrada) : 'sem data', txtDias(d),
+    o ? `orçamento orcado ${brl.format(cotaDe(m.id))} ${brl.format(o.valor)} ${fmtData(o.data)} ${o.obs}` : 'sem orçamento',
+  ].join(' '));
+}
+const campoBuscaTI = () =>
+  `<input type="search" class="busca-ti" data-busca-ti placeholder="Pesquisar número, defeito, operação…" value="${esc(buscaTI)}" aria-label="Pesquisar aparelhos na TI">`;
+/** Esconde as linhas que não batem com a pesquisa (todas as palavras precisam aparecer). */
+function aplicarBuscaTI() {
+  const termos = norm(buscaTI).split(/\s+/).filter(Boolean);
+  main.querySelectorAll('table:has(tr[data-busca])').forEach(tab => {
+    let visiveis = 0;
+    tab.querySelectorAll('tr[data-busca]').forEach(tr => {
+      const ok = termos.every(t => tr.dataset.busca.includes(t));
+      tr.hidden = !ok;
+      if (ok) visiveis++;
+    });
+    const vazio = tab.closest('.cartao').querySelector('.busca-vazia');
+    if (vazio) vazio.hidden = visiveis > 0;
+    const todos = tab.querySelector('[data-sel-orc="todos"]');
+    if (todos) {
+      const caixas = [...tab.querySelectorAll('tr:not([hidden]) [data-sel-orc]:not([data-sel-orc="todos"]):not(:disabled)')];
+      const n = caixas.filter(c => c.checked).length;
+      todos.disabled = !caixas.length;
+      todos.checked = caixas.length > 0 && n === caixas.length;
+      todos.indeterminate = n > 0 && n < caixas.length;
+    }
+  });
+}
+const semResultado = '<p class="vazio busca-vazia" hidden>Nenhum aparelho encontrado para essa pesquisa.</p>';
 const abertaDe = aparelhoId => E.manutencoes.find(m => m.aparelho_id === aparelhoId && !m.saida);
 
 function tagTempo(n) {
@@ -51,9 +109,9 @@ const kpi = (rotulo, valor, sub, cor = '') => `
     <div class="kpi-valor">${valor}</div>
     <div class="kpi-sub">${sub}</div>
   </div>`;
-const cartao = (titulo, conteudo, dica = '') => `
+const cartao = (titulo, conteudo, dica = '', acao = '') => `
   <section class="cartao">
-    <div class="cartao-cab"><h2>${titulo}</h2>${dica ? `<span class="dica">${dica}</span>` : ''}</div>
+    <div class="cartao-cab"><h2>${titulo}</h2>${dica || acao ? `<div class="cab-dir">${dica ? `<span class="dica">${dica}</span>` : ''}${acao}</div>` : ''}</div>
     ${conteudo}
   </section>`;
 
@@ -78,6 +136,7 @@ function render() {
   document.querySelectorAll('.menu nav a').forEach(a => a.classList.toggle('ativa', a.dataset.aba === aba));
   const foco = document.activeElement?.dataset?.foco;           // mantém o foco ao redesenhar
   ABAS[aba]();
+  aplicarBuscaTI();
   if (foco) main.querySelector(`[data-foco="${foco}"]`)?.focus();
 }
 window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); });
@@ -122,7 +181,7 @@ function renderPainel() {
       ${kpi('Tablets funcionando', inteiro.format(conta(tablets, 'Funcionando')), `de ${inteiro.format(tablets.length)} tablets`, 'ok')}
       ${kpi('Tablets parados na TI', inteiro.format(tabletsTI.length), tabletsTI.length ? `o mais antigo há ${txtDias(tabletsTI[0].d)}` : 'nenhum no momento', 'alerta')}
       ${kpi('Tablets danificados', inteiro.format(conta(tablets, 'Danificado')), 'fora da TI, aguardando envio', 'perigo')}
-      ${kpi('Custo de manutenções', brl.format(soma(encerradas, m => m.custo)), plural(encerradas.length, 'manutenção encerrada', 'manutenções encerradas'))}
+      ${kpi('Custo de manutenções', brl.format(soma(encerradas, m => m.custo)), orcadoAberto() ? `+ ${brl.format(orcadoAberto())} orçado, aguardando retorno` : plural(encerradas.length, 'manutenção encerrada', 'manutenções encerradas'))}
     </div>
 
     <div class="grade grade-2">
@@ -163,12 +222,12 @@ function renderPainel() {
 
     ${cartao('Parados na TI agora', abertas.length ? `
       <div class="tabela-rolagem"><table>
-        <thead><tr><th>Aparelho</th><th>Operação</th><th>Defeito</th><th>Entrada na TI</th><th class="n">Tempo parado</th></tr></thead>
+        <thead><tr><th class="col-sel">${chkOrcTodos(abertas)}</th><th>Aparelho</th><th>Operação</th><th>Defeito</th><th>Entrada na TI</th><th class="n">Tempo parado</th><th class="n">Orçamento</th></tr></thead>
         <tbody>${abertas.map(({ m, a, d }) => `
-          <tr><td><span class="ident">${esc(a.identificacao)}</span> <span class="secundario">${a.tipo}</span></td>
+          <tr data-busca="${esc(textoBuscaTI(m, a, d))}"><td class="col-sel">${chkOrc(m)}</td><td><span class="ident">${esc(a.identificacao)}</span> <span class="secundario">${a.tipo}</span></td>
           <td>${esc(nomeOp(a.operacao_id))}</td><td>${esc(m.defeito)}${m.defeito_obs ? `<div class="secundario" title="${esc(m.defeito_obs)}">${esc(m.defeito_obs)}</div>` : ''}</td>
-          <td class="num">${m.entrada ? fmtData(m.entrada) : '<span class="zero">sem data</span>'}</td><td class="n">${tagTempo(d)}</td></tr>`).join('')}</tbody>
-      </table></div>` : '<p class="vazio">Nenhum aparelho na TI agora.</p>', 'âmbar a partir de 15 dias, vermelho a partir de 30')}
+          <td class="num">${m.entrada ? fmtData(m.entrada) : '<span class="zero">sem data</span>'}</td><td class="n">${tagTempo(d)}</td><td class="n">${celOrcamento(m)}</td></tr>`).join('')}</tbody>
+      </table></div>${semResultado}` : '<p class="vazio">Nenhum aparelho na TI agora.</p>', '', abertas.length ? campoBuscaTI() + btnOrcamento() : '')}
   `;
 }
 
@@ -274,18 +333,37 @@ function renderManutencao() {
     <div class="grade" style="margin-bottom:16px">
     ${cartao('Na TI agora', abertas.length ? `
       <div class="tabela-rolagem"><table>
-        <thead><tr><th>Aparelho</th><th>Operação</th><th>Defeito</th><th>Entrada</th><th class="n">Tempo parado</th><th></th></tr></thead>
+        <thead><tr><th class="col-sel">${chkOrcTodos(abertas)}</th><th>Aparelho</th><th>Operação</th><th>Defeito</th><th>Entrada</th><th class="n">Tempo parado</th><th class="n">Orçamento</th><th></th></tr></thead>
         <tbody>${abertas.map(({ m, a, d }) => `
-          <tr><td><span class="ident">${esc(a.identificacao)}</span> <span class="secundario">${a.tipo}</span></td>
+          <tr data-busca="${esc(textoBuscaTI(m, a, d))}"><td class="col-sel">${chkOrc(m)}</td><td><span class="ident">${esc(a.identificacao)}</span> <span class="secundario">${a.tipo}</span></td>
           <td>${esc(nomeOp(a.operacao_id))}</td>
           <td>${esc(m.defeito)}${m.defeito_obs ? `<div class="secundario" title="${esc(m.defeito_obs)}">${esc(m.defeito_obs)}</div>` : ''}</td>
           <td class="num">${m.entrada ? fmtData(m.entrada) : '<span class="zero">sem data</span>'}</td><td class="n">${tagTempo(d)}</td>
+          <td class="n">${celOrcamento(m)}</td>
           <td><div class="acoes acoes-2">
             <button class="btn pequeno fantasma" data-acao="editar-manut" data-id="${m.id}">Editar</button>
             <button class="btn pequeno" data-acao="retorno" data-id="${m.id}">Registrar retorno</button>
           </div></td></tr>`).join('')}</tbody>
-      </table></div>` : '<p class="vazio">Nenhum aparelho na TI agora. Para enviar, vá em Aparelhos e use "Enviar para TI".</p>')}
+      </table></div>${semResultado}` : '<p class="vazio">Nenhum aparelho na TI agora. Para enviar, vá em Aparelhos e use "Enviar para TI".</p>', '', abertas.length ? campoBuscaTI() + btnOrcamento() : '')}
     </div>
+
+    ${E.orcamentos.length ? `<div class="grade" style="margin-bottom:16px">${cartao('Orçamentos da TI', `
+      <div class="tabela-rolagem"><table>
+        <thead><tr><th>Data</th><th>Aparelhos</th><th>Situação</th><th class="n">Valor</th><th></th></tr></thead>
+        <tbody>${E.orcamentos.map(o => {
+          const ms = o.manutencoes.map(id => E.manutencoes.find(m => m.id === id)).filter(Boolean);
+          const na = ms.filter(m => !m.saida).length;
+          const ids = ms.map(m => ap(m.aparelho_id)?.identificacao).filter(Boolean).join(', ');
+          return `<tr><td class="num">${fmtData(o.data)}</td>
+            <td>${plural(ms.length, 'aparelho', 'aparelhos')}<div class="secundario lista-ids" title="${esc(ids)}">${esc(ids)}</div></td>
+            <td>${na ? `<span class="tag alerta">${plural(na, 'aguardando retorno', 'aguardando retorno')}</span>` : '<span class="tag ok">Todos devolvidos</span>'}</td>
+            <td class="n"><b>${brl.format(o.valor)}</b>${o.obs ? `<div class="secundario" title="${esc(o.obs)}">${esc(o.obs)}</div>` : ''}</td>
+            <td><div class="acoes acoes-orc">
+              <button class="btn pequeno fantasma" data-acao="editar-orcamento" data-id="${o.id}">Editar</button>
+              <button class="btn pequeno fantasma perigo" data-acao="excluir-orcamento" data-id="${o.id}">Excluir</button>
+            </div></td></tr>`;
+        }).join('')}</tbody>
+      </table></div>`, orcadoAberto() ? `${brl.format(orcadoAberto())} aguardando retorno` : '')}</div>` : ''}
 
     ${cartao('Histórico de manutenções', encerradas.length ? `
       <div class="tabela-rolagem"><table>
@@ -476,6 +554,7 @@ function dialogoEnviarTI(a) {
 
 function dialogoRetorno(m) {
   const a = E.aparelhos.find(x => x.id === m.aparelho_id);
+  const orc = orcDe(m.id);
   abrirDialogo({
     titulo: 'Registrar retorno da TI',
     sub: `<b>${esc(a?.identificacao)}</b> · ${esc(m.defeito)} · ${m.entrada ? `na TI desde ${fmtData(m.entrada)} (${txtDias(dias(m.entrada))})` : 'na TI, sem data de envio'}`,
@@ -483,8 +562,9 @@ function dialogoRetorno(m) {
     corpo: `
       <div class="campo-duplo">
         <label class="campo"><span>Data de saída</span><input type="date" name="saida" value="${E.hoje}" ${m.entrada ? `min="${m.entrada}"` : ''} max="${E.hoje}" required></label>
-        <label class="campo"><span>Custo (R$)</span><input type="text" name="custo" inputmode="decimal" placeholder="0,00" required></label>
+        <label class="campo"><span>Custo (R$)</span><input type="text" name="custo" inputmode="decimal" placeholder="0,00" value="${fmtValor(cotaDe(m.id))}" required></label>
       </div>
+      ${orc ? `<div class="nota">Custo preenchido pelo orçamento de ${fmtData(orc.data)}: ${brl.format(orc.valor)}${orc.manutencoes.length > 1 ? ` dividido por ${orc.manutencoes.length} aparelhos` : ''}. Pode alterar se o valor final for outro.</div>` : ''}
       <div class="campo"><span>Como voltou</span>${segmentos('resultado', ['Consertado', 'Sem conserto'], 'Consertado')}</div>
       <label class="campo"><span>Observações</span><textarea name="obs" maxlength="500">${esc(m.obs)}</textarea></label>`,
     async aoEnviar(d) { await api('POST', `/api/manutencoes/${m.id}/retorno`, d); return 'Retorno registrado'; },
@@ -505,6 +585,119 @@ function dialogoEditarManut(m) {
       ${m.saida ? `<label class="campo"><span>Custo (R$)</span><input type="text" name="custo" inputmode="decimal" value="${custo}" required></label>` : ''}
       <label class="campo"><span>Observações</span><textarea name="obs" maxlength="500">${esc(m.obs)}</textarea></label>`,
     async aoEnviar(d) { await api('PUT', `/api/manutencoes/${m.id}`, d); return 'Manutenção atualizada'; },
+  });
+}
+
+/* ---------- orçamentos ---------- */
+main.addEventListener('change', e => {
+  const k = e.target.dataset.selOrc;
+  if (!k) return;
+  if (k === 'todos') {           // só os aparelhos visíveis na pesquisa
+    e.target.closest('table').querySelectorAll('tr:not([hidden]) [data-sel-orc]:not([data-sel-orc="todos"]):not(:disabled)')
+      .forEach(c => (e.target.checked ? selOrc.add(Number(c.dataset.selOrc)) : selOrc.delete(Number(c.dataset.selOrc))));
+  } else {
+    e.target.checked ? selOrc.add(Number(k)) : selOrc.delete(Number(k));
+  }
+  const y = window.scrollY;
+  render();
+  window.scrollTo(0, y);
+});
+main.addEventListener('input', e => {
+  if (!e.target.matches('[data-busca-ti]')) return;
+  buscaTI = e.target.value;
+  aplicarBuscaTI();
+});
+/** Soma das partes de orçamento dos aparelhos que ainda estão na TI. */
+const orcadoAberto = () => soma(E.manutencoes.filter(m => !m.saida), m => cotaDe(m.id));
+function celOrcamento(m) {
+  const o = orcDe(m.id);
+  if (!o) return '<span class="zero">—</span>';
+  return `${brl.format(cotaDe(m.id))}${o.manutencoes.length > 1 ? `<div class="secundario">de ${brl.format(o.valor)} (${o.manutencoes.length} aparelhos)</div>` : ''}`;
+}
+const fmtValor = v => (v == null ? '' : v.toFixed(2).replace('.', ','));
+
+function dialogoOrcamento(o) {
+  const ap = id => E.aparelhos.find(a => a.id === id);
+  // aparelhos na TI + os que já estavam neste orçamento (mesmo se já voltaram)
+  const itens = E.manutencoes
+    .filter(m => ap(m.aparelho_id) && (!m.saida || o?.manutencoes.includes(m.id)))
+    .map(m => ({ m, a: ap(m.aparelho_id), outro: E.orcamentos.find(x => x.id !== o?.id && x.manutencoes.includes(m.id)) }))
+    .sort((x, y) => (!!x.outro - !!y.outro) || x.a.identificacao.localeCompare(y.a.identificacao, 'pt-BR', { numeric: true }));
+  const livres = itens.filter(x => !x.outro);
+  abrirDialogo({
+    titulo: o ? 'Editar orçamento' : 'Montar orçamento',
+    sub: 'Marque os aparelhos que entram no orçamento passado pela TI e digite o valor.',
+    botao: o ? 'Salvar' : 'Salvar orçamento',
+    corpo: `
+      <div class="campo"><span>Aparelhos na TI</span>
+        <input type="search" id="orc-busca" placeholder="Pesquisar número, defeito, operação…" aria-label="Pesquisar aparelhos">
+        <div class="lista-check">
+          <label class="opcao todos"><input type="checkbox" id="orc-todos"><span id="orc-todos-txt">Marcar todos (${livres.length})</span></label>
+          ${itens.map(({ m, a, outro }) => `
+            <label class="opcao item${outro ? ' desab' : ''}" data-busca="${esc(textoBuscaTI(m, a, dias(m.entrada, m.saida)))}">
+              <input type="checkbox" name="manutencoes" value="${m.id}" ${(o ? o.manutencoes.includes(m.id) : selOrc.has(m.id)) ? 'checked' : ''} ${outro ? 'disabled' : ''}>
+              <span class="ident">${esc(a.identificacao)}</span>
+              <span class="secundario">${a.tipo} · ${esc(nomeOp(a.operacao_id))} · ${esc(m.defeito)}${m.saida ? ' · já voltou' : ''}${outro ? ` · já no orçamento de ${fmtData(outro.data)}` : ''}</span>
+            </label>`).join('')}
+          <p class="vazio busca-vazia" id="orc-vazio" hidden>Nenhum aparelho encontrado.</p>
+        </div>
+        <small class="contagem" id="orc-cont"></small>
+      </div>
+      <div class="campo-duplo">
+        <label class="campo"><span>Data do orçamento</span><input type="date" name="data" value="${o?.data || E.hoje}" max="${E.hoje}" required></label>
+        <label class="campo"><span>Valor total (R$)</span><input type="text" name="valor" inputmode="decimal" placeholder="0,00" value="${fmtValor(o?.valor)}" required></label>
+      </div>
+      <label class="campo"><span>Observações</span><textarea name="obs" maxlength="500" placeholder="Ex.: troca de tela e bateria">${esc(o?.obs)}</textarea></label>`,
+    aoAbrir() {
+      const caixas = [...dlgForm.querySelectorAll('input[name=manutencoes]:not(:disabled)')];
+      const todos = $('#orc-todos', dlgForm);
+      const visiveis = () => caixas.filter(c => !c.closest('label').hidden);
+      const atualizar = () => {
+        const n = caixas.filter(c => c.checked).length;
+        const vis = visiveis();
+        const nv = vis.filter(c => c.checked).length;
+        todos.disabled = !vis.length;
+        todos.checked = vis.length > 0 && nv === vis.length;
+        todos.indeterminate = nv > 0 && nv < vis.length;
+        $('#orc-todos-txt', dlgForm).textContent = `Marcar todos (${vis.length})`;
+        $('#orc-cont', dlgForm).textContent = n ? `${plural(n, 'aparelho marcado', 'aparelhos marcados')}` : 'Nenhum aparelho marcado';
+      };
+      // "marcar todos" vale só para os aparelhos que aparecem na pesquisa
+      todos.onchange = () => { visiveis().forEach(c => { c.checked = todos.checked; }); atualizar(); };
+      caixas.forEach(c => { c.onchange = atualizar; });
+      const busca = $('#orc-busca', dlgForm);
+      busca.oninput = () => {
+        const termos = norm(busca.value).split(/\s+/).filter(Boolean);
+        let n = 0;
+        dlgForm.querySelectorAll('.lista-check .opcao.item').forEach(l => {
+          l.hidden = !termos.every(t => l.dataset.busca.includes(t));
+          if (!l.hidden) n++;
+        });
+        $('#orc-vazio', dlgForm).hidden = n > 0;
+        atualizar();
+      };
+      // Enter na pesquisa não deve salvar o orçamento
+      busca.onkeydown = ev => { if (ev.key === 'Enter') ev.preventDefault(); };
+      atualizar();
+      dlgForm.valor.focus();
+    },
+    async aoEnviar(d) {
+      d.manutencoes = new FormData(dlgForm).getAll('manutencoes');
+      if (o) { await api('PUT', `/api/orcamentos/${o.id}`, d); return 'Orçamento atualizado'; }
+      await api('POST', '/api/orcamentos', d);
+      selOrc.clear();
+      return 'Orçamento salvo';
+    },
+  });
+}
+
+function dialogoExcluirOrcamento(o) {
+  abrirDialogo({
+    titulo: 'Excluir orçamento?',
+    sub: `Orçamento de ${fmtData(o.data)} · ${brl.format(o.valor)} · ${plural(o.manutencoes.length, 'aparelho', 'aparelhos')}`,
+    botao: 'Excluir', perigo: true,
+    corpo: '<div class="nota">Os aparelhos continuam na TI. Os custos já registrados nos retornos não mudam.</div>',
+    async aoEnviar() { await api('DELETE', `/api/orcamentos/${o.id}`); return 'Orçamento excluído'; },
   });
 }
 
@@ -534,11 +727,14 @@ main.addEventListener('click', e => {
     excluir: () => dialogoExcluir(ap),
     retorno: () => mt && dialogoRetorno(mt),
     'editar-manut': () => mt && dialogoEditarManut(mt),
+    'novo-orcamento': () => dialogoOrcamento(null),
+    'editar-orcamento': () => { const o = E.orcamentos.find(x => x.id === id); if (o) dialogoOrcamento(o); },
+    'excluir-orcamento': () => { const o = E.orcamentos.find(x => x.id === id); if (o) dialogoExcluirOrcamento(o); },
   })[b.dataset.acao]?.();
 });
 
 /* ---------- 5. Relatório para WhatsApp ---------- */
-const relOpcoes = { listaTI: true, disponibilidade: true, danos: true };
+const relOpcoes = { listaTI: true, disponibilidade: true, danos: true, orcamentos: true };
 
 /** Monta o texto no formato do WhatsApp (*negrito*, _itálico_). */
 function gerarRelatorio() {
@@ -635,6 +831,22 @@ function gerarRelatorio() {
   }
 
   const encerradas = E.manutencoes.filter(m => m.saida && m.custo != null);
+  // orçamentos com algum aparelho ainda na TI
+  const orcAbertos = E.orcamentos
+    .map(o => ({ o, ms: o.manutencoes.map(id => E.manutencoes.find(m => m.id === id)).filter(Boolean) }))
+    .filter(x => x.ms.some(m => !m.saida));
+  if (relOpcoes.orcamentos && orcAbertos.length) {
+    L.push(`*🧾 Orçamentos da TI: ${brl.format(soma(orcAbertos, x => x.o.valor))}*`,
+      `_${plural(orcAbertos.length, 'orçamento aguardando', 'orçamentos aguardando')} a devolução dos aparelhos_`);
+    for (const { o, ms } of orcAbertos) {
+      const ids = ms.map(m => A.find(a => a.id === m.aparelho_id)?.identificacao).filter(Boolean);
+      const voltaram = ms.filter(m => m.saida).length;
+      L.push(`• ${fmtData(o.data)}: *${brl.format(o.valor)}* · ${plural(ms.length, 'aparelho', 'aparelhos')}${voltaram ? ` (${n(voltaram)} já ${voltaram === 1 ? 'voltou' : 'voltaram'})` : ''}`,
+        `   ${ids.join(', ')}`);
+      if (o.obs) L.push(`   _${o.obs.replace(/[_*\n]/g, ' ')}_`);
+    }
+    L.push('');
+  }
   if (soma(encerradas, m => m.custo) > 0) {
     const mes = E.hoje.slice(0, 7);
     L.push(`*💰 Custo de manutenções:* ${brl.format(soma(encerradas, m => m.custo))}`,
@@ -668,6 +880,7 @@ function renderRelatorio() {
           ${opcao('listaTI', 'Lista de cada aparelho parado na TI')}
           ${opcao('disponibilidade', 'Disponíveis x necessários')}
           ${opcao('danos', 'Danificados por tipo de dano')}
+          ${opcao('orcamentos', 'Orçamentos da TI')}
         </div>
       </aside>
     </div>`;

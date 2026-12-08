@@ -10,12 +10,15 @@ const OPERACOES_INICIAIS = [['Recarga', 1], ['Carregamento das 10h', 1], ['Carre
   ['Linha de produção', 0], ['Apontadores', 0], ['Inteligência', 0]]
   .map(([nome, cel], i) => ({ id: i + 1, nome, aceita_celular: cel, nec_tablet: 0, nec_celular: 0, ordem: i }));
 
-const vazio = () => ({ versao: 1, operacoes: structuredClone(OPERACOES_INICIAIS), aparelhos: [], manutencoes: [] });
+const vazio = () => ({ versao: 1, operacoes: structuredClone(OPERACOES_INICIAIS), aparelhos: [], manutencoes: [], orcamentos: [] });
 
 function ler() {
   try {
     const d = JSON.parse(localStorage.getItem(CHAVE));
-    if (d && Array.isArray(d.aparelhos) && Array.isArray(d.operacoes) && Array.isArray(d.manutencoes)) return d;
+    if (d && Array.isArray(d.aparelhos) && Array.isArray(d.operacoes) && Array.isArray(d.manutencoes)) {
+      if (!Array.isArray(d.orcamentos)) d.orcamentos = [];
+      return d;
+    }
   } catch { /* dados corrompidos: começa vazio */ }
   return vazio();
 }
@@ -107,6 +110,7 @@ rota('GET', '/api/estado', d => ({
   aparelhos: [...d.aparelhos].sort((a, b) => comparaTexto(b.tipo, a.tipo) || comparaTexto(a.identificacao, b.identificacao)),
   manutencoes: [...d.manutencoes].sort((a, b) =>
     (b.entrada == null) - (a.entrada == null) || (b.entrada || '').localeCompare(a.entrada || '') || b.id - a.id),
+  orcamentos: [...d.orcamentos].sort((a, b) => b.data.localeCompare(a.data) || b.id - a.id),
 }));
 
 rota('POST', '/api/aparelhos', (d, body) => {
@@ -124,7 +128,10 @@ rota('PUT', '/api/aparelhos/:id', (d, body, p) => {
 rota('DELETE', '/api/aparelhos/:id', (d, body, p) => {
   const a = buscaAparelho(d, p.id);
   d.aparelhos = d.aparelhos.filter(x => x.id !== a.id);
-  d.manutencoes = d.manutencoes.filter(m => m.aparelho_id !== a.id);
+  const removidas = new Set(d.manutencoes.filter(m => m.aparelho_id === a.id).map(m => m.id));
+  d.manutencoes = d.manutencoes.filter(m => !removidas.has(m.id));
+  d.orcamentos.forEach(o => { o.manutencoes = o.manutencoes.filter(id => !removidas.has(id)); });
+  d.orcamentos = d.orcamentos.filter(o => o.manutencoes.length);
   return { ok: true };
 });
 
@@ -183,6 +190,47 @@ rota('PUT', '/api/operacoes/:id', (d, body, p) => {
   return { ok: true };
 });
 
+/* ---------- orçamentos (passados pela TI antes de devolver os aparelhos) ---------- */
+function lerOrcamento(d, b, atual) {
+  const dataOrc = data(b.data, 'data do orçamento');
+  const ids = [...new Set((Array.isArray(b.manutencoes) ? b.manutencoes : [b.manutencoes]).filter(x => x != null && x !== '').map(Number))];
+  if (!ids.length) throw new Erro('Marque pelo menos um aparelho para o orçamento.');
+  for (const id of ids) {
+    const m = buscaManut(d, id);
+    const jaEstava = atual?.manutencoes.includes(id);
+    if (m.saida && !jaEstava) throw new Erro('Só entram no orçamento aparelhos que ainda estão na TI.');
+    const outro = d.orcamentos.find(o => o.id !== atual?.id && o.manutencoes.includes(id));
+    if (outro) {
+      const a = d.aparelhos.find(x => x.id === m.aparelho_id);
+      throw new Erro(`O aparelho ${a?.identificacao ?? ''} já está no orçamento de ${outro.data.split('-').reverse().join('/')}.`);
+    }
+  }
+  let valor;
+  try { valor = lerCusto(b.valor); } catch { throw new Erro('Informe o valor do orçamento.'); }
+  return { data: dataOrc, valor, manutencoes: ids, obs: txt(b.obs) };
+}
+const buscaOrc = (d, id) => {
+  const o = d.orcamentos.find(x => x.id === Number(id));
+  if (!o) throw new Erro('Orçamento não encontrado.');
+  return o;
+};
+
+rota('POST', '/api/orcamentos', (d, body) => {
+  const o = { id: proxId(d.orcamentos), ...lerOrcamento(d, body) };
+  d.orcamentos.push(o);
+  return { id: o.id };
+});
+rota('PUT', '/api/orcamentos/:id', (d, body, p) => {
+  const o = buscaOrc(d, p.id);
+  Object.assign(o, lerOrcamento(d, body, o));
+  return { ok: true };
+});
+rota('DELETE', '/api/orcamentos/:id', (d, body, p) => {
+  const o = buscaOrc(d, p.id);
+  d.orcamentos = d.orcamentos.filter(x => x.id !== o.id);
+  return { ok: true };
+});
+
 /** Executa uma "rota" sobre os dados do navegador. Só grava se tudo der certo (como uma transação). */
 export async function api(metodo, url, corpo = {}) {
   const caminho = url.split('?')[0];
@@ -207,6 +255,7 @@ export function importarBackup(texto) {
   try { d = JSON.parse(texto); } catch { throw new Error('Arquivo inválido: não é um backup do sistema.'); }
   if (!d || !Array.isArray(d.aparelhos) || !Array.isArray(d.operacoes) || !Array.isArray(d.manutencoes))
     throw new Error('Arquivo inválido: não é um backup do sistema.');
-  gravar({ versao: 1, operacoes: d.operacoes, aparelhos: d.aparelhos, manutencoes: d.manutencoes });
+  gravar({ versao: 1, operacoes: d.operacoes, aparelhos: d.aparelhos, manutencoes: d.manutencoes,
+    orcamentos: Array.isArray(d.orcamentos) ? d.orcamentos : [] });
   return d.aparelhos.length;
 }
