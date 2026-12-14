@@ -1,6 +1,8 @@
 // Dados guardados no próprio navegador (localStorage). Mesmas regras do antigo servidor,
 // para o site funcionar como página estática (ex.: Vercel), sem banco de dados.
 
+import { lerFefo, gravarFefo } from './fefo-dados.js';
+
 const CHAVE = 'controle-aparelhos-v1';
 export const TIPOS = ['Tablet', 'Celular'];
 export const VINCULOS = ['Corporativo', 'Pessoal'];
@@ -247,7 +249,7 @@ export async function api(metodo, url, corpo = {}) {
 
 /* ---------- backup ---------- */
 export function exportarBackup() {
-  return JSON.stringify({ app: 'controle-aparelhos', gerado_em: new Date().toISOString(), ...ler() }, null, 1);
+  return JSON.stringify({ app: 'controle-aparelhos', gerado_em: new Date().toISOString(), ...ler(), fefo: lerFefo() }, null, 1);
 }
 
 export function importarBackup(texto) {
@@ -257,5 +259,8 @@ export function importarBackup(texto) {
     throw new Error('Arquivo inválido: não é um backup do sistema.');
   gravar({ versao: 1, operacoes: d.operacoes, aparelhos: d.aparelhos, manutencoes: d.manutencoes,
     orcamentos: Array.isArray(d.orcamentos) ? d.orcamentos : [] });
-  return d.aparelhos.length;
+  // backups antigos não têm o FEFO: nesse caso os dados do FEFO deste navegador ficam como estão
+  const temFefo = d.fefo && Array.isArray(d.fefo.wcs) && Array.isArray(d.fefo.forms);
+  if (temFefo) gravarFefo({ versao: 1, importado: {}, ...d.fefo });
+  return { aparelhos: d.aparelhos.length, quebras: temFefo ? d.fefo.wcs.length : null };
 }

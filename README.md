@@ -1,6 +1,9 @@
-# Controle de Aparelhos
+# Controles da operação
 
-Controle de tablets e celulares por operação: quantos existem, como estão, o que está parado na TI e quanto custou.
+Dois módulos, escolhidos no topo do menu:
+
+- **Controle de Equipamentos**: tablets e celulares por operação: quantos existem, como estão, o que está parado na TI e quanto custou.
+- **Quebra de FEFO**: quebras de FEFO do WCS ligadas às autorizações do Forms, com painel para mandar no grupo.
 
 É um site estático: os dados ficam salvos **no navegador** de quem usa (localStorage). Não precisa de banco nem de servidor, então funciona na Vercel.
 
@@ -27,7 +30,7 @@ npm run exportar -- "C:\caminho\backup-aparelhos.json"
 
 O primeiro comando lê a primeira aba da planilha (**Base Atual**: patrimônio, local, equipamento, estado, com quem está, observação e datas de envio/devolução à TI) para um banco local em `dados/`. O segundo gera o arquivo de backup, que depois é aberto no site com **Carregar backup**.
 
-## Telas
+## Telas: Controle de Equipamentos
 
 - **Painel**: total de aparelhos; tablets por operação (corporativo x pessoal); celulares por operação; tablets funcionando, na TI e danificados; danos por tipo; há quanto tempo cada aparelho está na TI; custo total de manutenções.
 - **Aparelhos**: cadastro, busca e filtros. Daqui se envia o aparelho para a TI.
@@ -44,3 +47,17 @@ O primeiro comando lê a primeira aba da planilha (**Base Atual**: patrimônio, 
 - No total da disponibilidade, a falta em uma operação não é compensada pela sobra em outra.
 - O tempo parado na TI fica âmbar a partir de 15 dias e vermelho a partir de 30.
 - Ao registrar o retorno, o aparelho volta como *Funcionando* (consertado) ou *Danificado* (sem conserto).
+
+## Quebra de FEFO
+
+Clique em **Subir planilhas** e escolha as duas de uma vez, arraste os arquivos .xlsx para a tela ou copie as células no Excel (com o cabeçalho) e cole com Ctrl+V. O sistema reconhece qual planilha é do WCS e qual é do Forms pelas colunas, e já abre o Painel. O que já foi importado não se repete.
+
+- **WCS** (exportação das quebras): usa Data, Código, Produto, Endereço da Quebra, Validade da quebra, Endereço recomendado, Validade recomendada e Usuário. Cada linha é um palete tirado fora do FEFO.
+- **Forms** (respostas de autorização): usa Data, Item, Rua, Empilhador, Tipo de quebra (o motivo) e Apontador.
+
+Cada quebra do WCS é ligada à resposta do Forms com o **mesmo item** (= código) e a **mesma rua** (= endereço da quebra), com até 24 horas de diferença. Havendo mais de uma resposta, vale a do mesmo dia e do mesmo empilhador (= usuário). Quebra sem resposta aparece como **Sem resposta no Forms**.
+
+- **Painel**: filtro por dia e por colaborador; quantidade de quebras, colaborador com mais quebras, quebras sem resposta, quebras por dia (ou por hora, com um dia escolhido), motivos e ranking de colaboradores. Os botões **Copiar imagem**, **Baixar imagem** e **Copiar texto** geram o painel para o grupo do WhatsApp.
+- **Quebras**: a lista de cada quebra com o motivo, com pesquisa e filtros por dia, colaborador e motivo.
+
+O backup (menu) inclui os dados dos dois módulos.

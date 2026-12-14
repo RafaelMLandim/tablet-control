@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Controle de Aparelhos</title>
+  <title>Controle de Equipamentos</title>
   <link rel="stylesheet" href="/style.css">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 </head>
@@ -13,9 +13,13 @@
       <span class="marca-icone" aria-hidden="true">
         <svg viewBox="0 0 24 24" width="20" height="20"><rect x="5" y="2.5" width="14" height="19" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="18" r="1" fill="currentColor"/></svg>
       </span>
-      <span>Controle de Aparelhos</span>
+      <span id="marca-nome">Controle de Equipamentos</span>
     </div>
-    <nav>
+    <div class="modulos" aria-label="Módulo">
+      <a href="#painel" data-modulo="equipamentos">Equipamentos</a>
+      <a href="#fefo" data-modulo="fefo">Quebra de FEFO</a>
+    </div>
+    <nav data-nav="equipamentos">
       <a href="#painel" data-aba="painel">
         <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
         Painel
@@ -35,6 +39,20 @@
       <a href="#relatorio" data-aba="relatorio">
         <svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>
         Relatório
+      </a>
+    </nav>
+    <nav data-nav="fefo" hidden>
+      <a href="#fefo" data-aba="fefo">
+        <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+        Painel
+      </a>
+      <a href="#fefo-quebras" data-aba="fefo-quebras">
+        <svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg>
+        Quebras
+      </a>
+      <a href="#fefo-importar" data-aba="fefo-importar">
+        <svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+        Importar planilhas
       </a>
     </nav>
     <div class="backup">

@@ -1,5 +1,6 @@
 /* Controle de Aparelhos — interface */
 import { api, exportarBackup, importarBackup } from './dados.js';
+import { ABAS_FEFO, iniciarFefo, recarregarFefo } from './fefo.js';
 const $ = (s, r = document) => r.querySelector(s);
 const main = $('#conteudo');
 const dlg = $('#dialogo');
@@ -129,11 +130,17 @@ async function carregar() {
 }
 
 /* ---------- navegação ---------- */
-const ABAS = { painel: renderPainel, aparelhos: renderAparelhos, manutencao: renderManutencao, disponibilidade: renderDisponibilidade, relatorio: renderRelatorio };
+const ABAS = { painel: renderPainel, aparelhos: renderAparelhos, manutencao: renderManutencao, disponibilidade: renderDisponibilidade, relatorio: renderRelatorio, ...ABAS_FEFO };
+const MODULOS = { equipamentos: 'Controle de Equipamentos', fefo: 'Quebra de FEFO' };
 function render() {
   if (!E) return;
   const aba = ABAS[location.hash.slice(1)] ? location.hash.slice(1) : 'painel';
+  const modulo = aba in ABAS_FEFO ? 'fefo' : 'equipamentos';
+  document.querySelectorAll('.menu nav').forEach(n => { n.hidden = n.dataset.nav !== modulo; });
+  document.querySelectorAll('.modulos a').forEach(a => a.classList.toggle('ativa', a.dataset.modulo === modulo));
   document.querySelectorAll('.menu nav a').forEach(a => a.classList.toggle('ativa', a.dataset.aba === aba));
+  $('#marca-nome').textContent = MODULOS[modulo];
+  document.title = MODULOS[modulo];
   const foco = document.activeElement?.dataset?.foco;           // mantém o foco ao redesenhar
   ABAS[aba]();
   aplicarBuscaTI();
@@ -913,7 +920,7 @@ $('#backup-salvar').addEventListener('click', () => {
   const blob = new Blob([exportarBackup()], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `backup-aparelhos-${E?.hoje || 'hoje'}.json`;
+  a.download = `backup-controles-${E?.hoje || 'hoje'}.json`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   aviso('Backup salvo na pasta Downloads');
@@ -924,8 +931,14 @@ $('#backup-arquivo').addEventListener('change', async e => {
   e.target.value = '';
   if (!arq) return;
   if (E?.aparelhos.length && !confirm('Carregar este backup substitui todos os dados deste navegador. Continuar?')) return;
-  try { const n = importarBackup(await arq.text()); await carregar(); aviso(`Backup carregado: ${n} aparelhos`); }
+  try {
+    const { aparelhos, quebras } = importarBackup(await arq.text());
+    recarregarFefo();
+    await carregar();
+    aviso(`Backup carregado: ${aparelhos} aparelhos${quebras != null ? `, ${quebras} quebras de FEFO` : ''}`);
+  }
   catch (err) { aviso(err.message, true); }
 });
 
+iniciarFefo({ main, aviso, copiarTexto });
 carregar();

@@ -282,3 +282,80 @@ input.busca-ti { width: 280px; height: 32px; padding: 0 10px; font-size: 13.5px;
 .lista-check .busca-vazia { padding: 16px; margin: 0; }
 #orc-busca { margin-bottom: 8px; }
 @media (max-width: 820px) { input.busca-ti { width: 100%; } .cab-dir:has(.busca-ti) { flex-wrap: wrap; width: 100%; } }
+
+/* ---------- módulos (Equipamentos / Quebra de FEFO) ---------- */
+.modulos { display: flex; background: var(--neutro-fundo); border-radius: 9px; padding: 3px; gap: 3px; margin-top: -8px; }
+.modulos a {
+  flex: 1; text-align: center; padding: 6px 4px; border-radius: 7px; font-size: 13px; font-weight: 600;
+  color: var(--texto-2); text-decoration: none; white-space: nowrap; transition: background .15s, color .15s;
+}
+.modulos a:hover { color: var(--texto); }
+.modulos a.ativa { background: var(--superficie); color: var(--texto); box-shadow: 0 1px 2px rgba(16, 24, 40, .12); }
+.modulos a:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(31, 94, 255, .25); }
+
+/* ---------- quebra de FEFO ---------- */
+.acoes-topo { display: flex; gap: 8px; flex-wrap: wrap; }
+.filtros.filtros-fefo { grid-template-columns: repeat(2, minmax(180px, 280px)); margin-bottom: 16px; border-bottom: 1px solid var(--borda); }
+.filtros.filtros-lista { grid-template-columns: minmax(200px, 2fr) repeat(3, minmax(150px, 1fr)); }
+.kpi-nome { display: block; font-size: 22px; line-height: 36px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.fefo-barras .barra-linha { grid-template-columns: minmax(120px, 230px) 1fr 74px; }
+.fefo-barras .rotulo { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fefo-barras .n small { font-weight: 500; color: var(--texto-3); font-size: 12px; margin-left: 6px; display: inline-block; width: 30px; }
+.barra-preench.primaria { background: var(--primaria); }
+
+.colunas { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 6px; align-items: end; height: 220px; padding-top: 8px; }
+.coluna { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; min-width: 0; }
+.coluna-barra { width: min(100%, 44px); background: var(--primaria); border-radius: 6px 6px 0 0; opacity: .9; }
+.coluna-n { font-size: 12.5px; font-weight: 650; font-variant-numeric: tabular-nums; margin-bottom: 4px; }
+.coluna-rot { font-size: 12px; color: var(--texto-3); margin-top: 6px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+.tabela-fefo td { padding-left: 8px; padding-right: 8px; }
+.tabela-fefo .secundario-forte { max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rodape-lista { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 18px; border-top: 1px solid var(--borda); }
+
+.importar { display: grid; gap: 14px; justify-items: start; }
+.importar p { margin: 0; }
+.info { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 0; font-size: 14px; }
+.info dt { color: var(--texto-2); font-weight: 600; font-size: 13px; }
+.info dd { margin: 0; }
+.ligacao { margin: 0 0 8px; font-size: 15px; }
+.perigo-zona { margin-top: 16px; }
+
+@media (max-width: 1000px) {
+  .filtros.filtros-lista { grid-template-columns: 1fr 1fr; }
+  .filtros.filtros-lista .campo:first-child { grid-column: 1 / -1; }
+}
+@media (max-width: 820px) {
+  .modulos { margin: 0; flex: none; }
+  .menu nav[hidden] { display: none; }
+}
+@media (max-width: 520px) {
+  .filtros.filtros-fefo, .filtros.filtros-lista { grid-template-columns: 1fr; }
+  .fefo-barras .barra-linha { grid-template-columns: minmax(90px, 130px) 1fr 66px; }
+  .coluna-n, .coluna-rot { font-size: 10.5px; }
+}
+
+/* ---------- subir planilhas do FEFO ---------- */
+.zona-envio {
+  display: flex; align-items: center; gap: 16px; padding: 18px 20px; margin-bottom: 16px; cursor: pointer;
+  border: 1.5px dashed var(--borda-forte); background: var(--superficie); transition: border-color .15s, background .15s;
+}
+.zona-envio:hover, .zona-envio:focus-visible { border-color: var(--primaria); background: var(--primaria-clara); outline: none; }
+.zona-envio svg { width: 28px; height: 28px; flex: none; fill: none; stroke: var(--primaria); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.zona-envio div { display: grid; gap: 3px; }
+.zona-envio span { color: var(--texto-2); font-size: 14px; }
+.zona-envio.grande { flex-direction: column; text-align: center; padding: 56px 24px; }
+.zona-envio.grande svg { width: 40px; height: 40px; }
+.zona-envio.grande div { max-width: 520px; }
+.zona-envio.grande b { font-size: 17px; }
+
+body.soltando::after {
+  content: 'Solte as planilhas do WCS e do Forms'; position: fixed; inset: 12px; z-index: 20; pointer-events: none;
+  display: grid; place-items: center; font-size: 20px; font-weight: 650; color: var(--primaria-escura);
+  background: rgba(234, 240, 255, .92); border: 2px dashed var(--primaria); border-radius: 16px;
+}
+.lendo {
+  position: fixed; top: 16px; left: 50%; transform: translateX(-50%); z-index: 21;
+  background: var(--texto); color: #fff; padding: 10px 18px; border-radius: 999px; font-size: 14px; box-shadow: var(--sombra-alta);
+}
