@@ -1,6 +1,6 @@
 /* Quebra de FEFO — interface (painel para o grupo, lista de quebras e importação das planilhas) */
 import { lerPlanilha } from './xlsx.js';
-import { lerFefo, gravarFefo, apagarFefo, lerWcs, lerForms, importarWcs, importarForms, ligar, SEM_MOTIVO } from './fefo-dados.js';
+import { lerFefo, gravarFefo, apagarFefo, lerWcs, lerForms, importarWcs, importarForms, ligar, SEM_MOTIVO, IGUAL, MADRUGADA_ATE } from './fefo-dados.js';
 
 let main, aviso, copiarTexto;
 let Q = [];                 // quebras do WCS já ligadas ao Forms
@@ -41,18 +41,25 @@ function horas(lista) {
   return Array.from({ length: fim - ini + 1 }, (_, i) => [String(ini + i).padStart(2, '0') + 'h', n.get(ini + i) || 0]);
 }
 
+/**
+ * Quebra de FEFO = palete tirado fora do FEFO no WCS SEM resposta no Forms.
+ * As autorizadas (com resposta) não contam, mas aparecem nos motivos; endereço igual ao recomendado é ignorado.
+ */
 function resumo() {
-  const lista = filtradas();
+  const todas = filtradas();
+  const lista = todas.filter(q => q.situacao === 'quebra');
+  const autorizadas = todas.filter(q => q.situacao === 'autorizada');
+  const iguais = todas.length - lista.length - autorizadas.length;
   const porColab = contar(lista, q => q.usuario);
-  const porMotivo = contar(lista, q => q.motivo);
+  const porMotivo = contar(autorizadas, q => q.motivo);
   const umDia = !!filtro.dia;
   const porTempo = umDia
     ? horas(lista)
     : contar(lista, q => q.dia).sort((a, b) => a[0].localeCompare(b[0])).map(([d, n]) => [fmtDiaCurto(d), n]);
-  const sem = lista.filter(q => !q.autorizado).length;
+  const retiradas = lista.length + autorizadas.length;   // fora do FEFO, sem contar endereço igual
   const periodo = filtro.dia ? fmtData(filtro.dia)
     : Q.length ? `${fmtData(Q[0].dia)} a ${fmtData(Q[Q.length - 1].dia)}` : '';
-  return { lista, total: lista.length, porColab, porMotivo, porTempo, umDia, sem, periodo };
+  return { lista, total: lista.length, autorizadas: autorizadas.length, iguais, retiradas, porColab, porMotivo, porTempo, umDia, periodo };
 }
 
 /* ---------- pedaços de tela ---------- */
@@ -92,7 +99,6 @@ const opcoes = (lista, atual, todos) =>
   `<option value="">${todos}</option>` + lista.map(([v, t]) => `<option value="${esc(v)}" ${v === atual ? 'selected' : ''}>${esc(t)}</option>`).join('');
 const selDia = () => `<label class="campo"><span>Dia</span><select data-fefo-filtro="dia">${opcoes(diasDisponiveis().map(d => [d, fmtData(d)]), filtro.dia, 'Todos os dias')}</select></label>`;
 const selColab = () => `<label class="campo"><span>Colaborador</span><select data-fefo-filtro="colab">${opcoes(colaboradores().map(c => [c, c]), filtro.colab, 'Todos os colaboradores')}</select></label>`;
-const corMotivo = m => (m === SEM_MOTIVO ? 'perigo' : 'primaria');
 
 /** Área para subir as planilhas: botão, arrastar e soltar, ou colar (Ctrl+V). */
 const zonaEnvio = (grande = false) => `
@@ -121,7 +127,7 @@ function renderPainel() {
   const share = navigator.canShare?.({ files: [new File([''], 'x.png', { type: 'image/png' })] });
   main.innerHTML = `
     <div class="topo">
-      <div><h1>Painel de quebras</h1><p>${atualizacao()}</p></div>
+      <div><h1>Painel de quebras</h1><p>${r.periodo}${filtro.colab ? ' · ' + esc(filtro.colab) : ''} · ${atualizacao()}</p></div>
       <div class="acoes-topo">
         <button class="btn" data-fefo-acao="subir">Subir planilhas</button>
         <button class="btn primario" data-fefo-acao="copiar-imagem">Copiar imagem</button>
@@ -134,14 +140,14 @@ function renderPainel() {
     <section class="cartao filtros filtros-fefo">${selDia()}${selColab()}</section>
 
     <div class="grade grade-kpi">
-      ${kpi('Quebras de FEFO', inteiro.format(r.total), `${r.periodo}${filtro.colab ? ' · ' + esc(filtro.colab) : ''}`, 'primaria')}
+      ${kpi('Quebras de FEFO', inteiro.format(r.total), `${pct(r.total, r.retiradas)}% das ${inteiro.format(r.retiradas)} retiradas fora do FEFO · sem autorização no Forms`, 'perigo')}
       ${kpi('Colaborador com mais quebras', `<span class="kpi-nome" title="${esc(lider)}">${esc(lider)}</span>`, `${plural(nLider)} · ${pct(nLider, r.total)}% do total`, 'alerta')}
-      ${kpi('Sem resposta no Forms', inteiro.format(r.sem), `${pct(r.sem, r.total)}% das quebras sem motivo`, 'perigo')}
+      ${kpi('Autorizadas no Forms', inteiro.format(r.autorizadas), `não contam como quebra${r.iguais ? ` · ${inteiro.format(r.iguais)} com endereço igual ao recomendado` : ''}`, 'ok')}
     </div>
 
     <div class="grade grade-2">
       ${cartao(r.umDia ? 'Quebras por hora' : 'Quebras por dia', colunas(r.porTempo), r.umDia ? fmtData(filtro.dia) : '')}
-      ${cartao('Motivos', barrasH(r.porMotivo, r.total, corMotivo), 'tipo de quebra do Forms')}
+      ${cartao('Motivos das autorizadas', barrasH(r.porMotivo, r.autorizadas), 'tipo de quebra no Forms')}
     </div>
     ${cartao('Quebras por colaborador', barrasH(r.porColab, r.total), `${plural(r.porColab.length, 'colaborador', 'colaboradores')}`)}`;
 }
@@ -150,14 +156,15 @@ const plural = (n, um = 'quebra', varios = 'quebras') => `${inteiro.format(n)} $
 /* ---------- 2. Lista de quebras ---------- */
 function renderQuebras() {
   if (!Q.length) { main.innerHTML = semDados('Quebras'); return; }
-  const motivos = contar(Q, q => q.motivo).map(([m]) => [m, m]);
+  const motivos = [[SEM_MOTIVO, 'Quebras de FEFO (sem resposta no Forms)'], ['*autorizada', 'Todas as autorizadas'],
+    ...contar(Q.filter(q => q.situacao === 'autorizada'), q => q.motivo).map(([m]) => [m, `Autorizada: ${m}`]), [IGUAL, IGUAL]];
   main.innerHTML = `
-    <div class="topo"><div><h1>Quebras</h1><p>Cada linha é um palete tirado fora do FEFO no WCS, com o motivo vindo do Forms.</p></div></div>
+    <div class="topo"><div><h1>Quebras</h1><p>Cada linha é um palete tirado fora do FEFO no WCS. Quebra de FEFO é a que não tem autorização no Forms.</p></div></div>
     <section class="cartao">
       <div class="filtros filtros-lista">
         <label class="campo"><span>Pesquisar</span><input type="search" data-fefo-filtro="busca" data-foco="fefo-busca" placeholder="Código, produto, endereço…" value="${esc(filtro.busca)}"></label>
         ${selDia()}${selColab()}
-        <label class="campo"><span>Motivo</span><select data-fefo-filtro="motivo">${opcoes(motivos, filtro.motivo, 'Todos os motivos')}</select></label>
+        <label class="campo"><span>Situação</span><select data-fefo-filtro="motivo">${opcoes(motivos, filtro.motivo, 'Todas as linhas')}</select></label>
       </div>
       <div id="fefo-lista"></div>
     </section>`;
@@ -167,24 +174,24 @@ function atualizarLista() {
   const alvo = main.querySelector('#fefo-lista');
   if (!alvo) return;
   const termos = norm(filtro.busca).split(/\s+/).filter(Boolean);
-  const lista = filtradas().filter(q => (!filtro.motivo || q.motivo === filtro.motivo)
+  const lista = filtradas().filter(q => (!filtro.motivo || q.motivo === filtro.motivo || (filtro.motivo === '*autorizada' && q.situacao === 'autorizada'))
     && termos.every(t => norm([q.cod, q.produto, q.end, q.endRec, q.usuario, q.motivo, q.apontador, q.empilhador].join(' ')).includes(t)))
     .reverse();
   const mostra = lista.slice(0, limiteLista);
   alvo.innerHTML = !lista.length ? '<p class="vazio">Nenhuma quebra para esses filtros.</p>' : `
     <div class="tabela-rolagem"><table class="tabela-fefo">
-      <thead><tr><th>Data</th><th>Produto</th><th>Endereço da quebra</th><th>Endereço recomendado</th><th>Usuário</th><th>Motivo</th><th>Apontador</th></tr></thead>
+      <thead><tr><th>Data</th><th>Produto</th><th>Endereço da quebra</th><th>Endereço recomendado</th><th>Usuário</th><th>Situação</th><th>Apontador</th></tr></thead>
       <tbody>${mostra.map(q => `<tr>
         <td class="num">${fmtData(q.dia)}<div class="secundario">${q.dt.slice(11, 16)}</div></td>
         <td><div class="secundario-forte" title="${esc(q.produto)}">${esc(q.produto)}</div><div class="secundario">Cód. ${esc(q.cod)}</div></td>
         <td class="num">${esc(q.end)}<div class="secundario">val. ${fmtData(q.val)}</div></td>
         <td class="num">${esc(q.endRec)}<div class="secundario">val. ${fmtData(q.valRec)}</div></td>
         <td><div class="secundario-forte" title="${esc(q.usuario)}">${esc(q.usuario)}</div></td>
-        <td>${q.autorizado ? `<span class="tag primaria">${esc(q.motivo)}</span>` : `<span class="tag perigo">${esc(q.motivo)}</span>`}</td>
+        <td>${q.situacao === 'quebra' ? '<span class="tag perigo">Quebra de FEFO</span>' : q.situacao === 'autorizada' ? `<span class="tag ok">Autorizada</span><div class="secundario">${esc(q.motivo)}</div>` : '<span class="tag">Endereço igual</span>'}</td>
         <td>${esc(q.apontador) || '<span class="zero">—</span>'}</td>
       </tr>`).join('')}</tbody>
     </table></div>
-    <div class="rodape-lista"><span class="contagem">${lista.length > mostra.length ? `Mostrando ${inteiro.format(mostra.length)} de ` : ''}${plural(lista.length)}</span>
+    <div class="rodape-lista"><span class="contagem">${lista.length > mostra.length ? `Mostrando ${inteiro.format(mostra.length)} de ` : ''}${plural(lista.length, 'linha', 'linhas')}</span>
       ${lista.length > mostra.length ? '<button class="btn pequeno" data-fefo-acao="mais">Mostrar todas</button>' : ''}</div>`;
 }
 
@@ -215,8 +222,8 @@ function renderImportar() {
       ${bloco('forms', 'Forms: autorizações', 'Data, Item, Rua, Empilhador, Tipo de quebra (motivo) e Apontador', D.forms, D.importado.forms)}
     </div>
     ${Q.length ? cartao('Ligação entre as bases', `<div class="cartao-corpo">
-      <p class="ligacao"><b class="num">${inteiro.format(ligadas)}</b> de <b class="num">${inteiro.format(Q.length)}</b> quebras do WCS têm resposta no Forms (${pct(ligadas, Q.length)}%).</p>
-      <p class="secundario">A quebra é ligada à resposta do Forms com o mesmo item e a mesma rua (endereço da quebra), até 24 horas de diferença. Se houver mais de uma, vale a do mesmo dia e do mesmo empilhador. Quebras sem resposta aparecem como <b>${SEM_MOTIVO}</b>.</p>
+      <p class="ligacao"><b class="num">${inteiro.format(ligadas)}</b> de <b class="num">${inteiro.format(Q.length)}</b> linhas do WCS têm autorização no Forms (${pct(ligadas, Q.length)}%).</p>
+      <p class="secundario">Uma linha do WCS é <b>autorizada</b> quando existe resposta no Forms com o mesmo item e a mesma rua (endereço da quebra), preenchida no mesmo dia ou até as ${String(MADRUGADA_ATE).padStart(2, '0')}h do dia seguinte. Autorizada não conta como quebra. Também não conta quando o endereço da quebra é igual ao recomendado. O que sobra, sem autorização, é a <b>quebra de FEFO</b>.</p>
     </div>`) : ''}
     <div class="perigo-zona"><button class="btn perigo" data-fefo-acao="apagar">Apagar dados do FEFO</button></div>`;
 }
@@ -282,11 +289,11 @@ function textoGrupo() {
   const [lider, nLider] = r.porColab[0] || ['—', 0];
   const l = [`*Quebra de FEFO · ${r.periodo}*`];
   if (filtro.colab) l.push(`Colaborador: ${filtro.colab}`);
-  l.push('', `Total de quebras: *${inteiro.format(r.total)}*`);
+  l.push('', `Quebras de FEFO: *${inteiro.format(r.total)}*`);
   if (!filtro.colab) l.push(`Mais quebras: *${lider}* (${inteiro.format(nLider)})`);
-  l.push(`Sem resposta no Forms: ${inteiro.format(r.sem)} (${pct(r.sem, r.total)}%)`);
+  l.push(`Sem autorização no Forms: ${pct(r.total, r.retiradas)}% das ${inteiro.format(r.retiradas)} retiradas fora do FEFO`, `Autorizadas no Forms: ${inteiro.format(r.autorizadas)}`);
   l.push('', r.umDia ? '*Por hora*' : '*Por dia*', ...r.porTempo.map(([t, n]) => `${t}: ${inteiro.format(n)}`));
-  l.push('', '*Motivos*', ...r.porMotivo.map(([m, n]) => `• ${m}: ${inteiro.format(n)} (${pct(n, r.total)}%)`));
+  if (r.porMotivo.length) l.push('', '*Motivos das autorizadas*', ...r.porMotivo.map(([m, n]) => `• ${m}: ${inteiro.format(n)}`));
   if (!filtro.colab) l.push('', '*Colaboradores*', ...r.porColab.slice(0, 10).map(([c, n], i) => `${i + 1}. ${c}: ${inteiro.format(n)}`));
   return l.join('\n');
 }
@@ -297,10 +304,10 @@ async function imagemPainel() {
   const [lider, nLider] = r.porColab[0] || ['—', 0];
   const W = 1080, P = 56, FONTE = '"Segoe UI", system-ui, sans-serif';
   const COR = { fundo: '#f4f5f7', cartao: '#ffffff', borda: '#e4e6eb', texto: '#16181d', t2: '#5b616e', t3: '#8a909c',
-    pri: '#1f5eff', pri2: '#eaf0ff', perigo: '#c22a2a', alerta: '#e08a00', trilho: '#eef0f3' };
+    pri: '#1f5eff', pri2: '#eaf0ff', ok: '#1f8a4c', perigo: '#c22a2a', alerta: '#e08a00', trilho: '#eef0f3' };
   const colabs = r.porColab.slice(0, 10);
   const alturaBarras = n => 70 + Math.max(1, n) * 46;
-  const H = P + 110 + 170 + 30 + 330 + 30 + alturaBarras(r.porMotivo.length) + 30 + alturaBarras(colabs.length) + 70;
+  const H = P + 110 + 170 + 30 + 330 + 30 + (r.porMotivo.length ? alturaBarras(r.porMotivo.length) + 30 : 0) + alturaBarras(colabs.length) + 70;
   const cv = Object.assign(document.createElement('canvas'), { width: W, height: H });
   const c = cv.getContext('2d');
   const fonte = (px, peso = 400) => { c.font = `${peso} ${px}px ${FONTE}`; };
@@ -319,9 +326,9 @@ async function imagemPainel() {
 
   // indicadores
   const kw = (W - 2 * P - 2 * 20) / 3;
-  [['Quebras', inteiro.format(r.total), r.umDia ? 'no dia' : 'no período', COR.pri],
+  [['Quebras de FEFO', inteiro.format(r.total), `${pct(r.total, r.retiradas)}% sem autorização`, COR.perigo],
    ['Mais quebras', lider, `${plural(nLider)} · ${pct(nLider, r.total)}%`, COR.alerta],
-   ['Sem resposta no Forms', inteiro.format(r.sem), `${pct(r.sem, r.total)}% sem motivo`, COR.perigo]]
+   ['Autorizadas no Forms', inteiro.format(r.autorizadas), 'não contam como quebra', COR.ok]]
     .forEach(([rot, valor, sub, cor], i) => {
       const x = P + i * (kw + 20);
       caixa(x, y, kw, 150);
@@ -343,13 +350,13 @@ async function imagemPainel() {
 
   // colunas por dia / hora
   caixa(P, y, W - 2 * P, 330);
-  fonte(26, 650); c.fillStyle = COR.texto; c.fillText(r.umDia ? 'Quebras por hora' : 'Quebras por dia', P + 28, y + 46);
+  fonte(26, 650); c.fillStyle = COR.texto; c.fillText(r.umDia ? 'Quebras de FEFO por hora' : 'Quebras de FEFO por dia', P + 28, y + 46);
   const itens = r.porTempo, max = Math.max(1, ...itens.map(i => i[1]));
   const areaX = P + 28, areaW = W - 2 * P - 56, base = y + 290, alt = 190;
   const passo = areaW / Math.max(1, itens.length), bw = Math.min(70, passo * 0.62);
   itens.forEach(([rot, n], i) => {
     const h = n ? Math.max(4, (n / max) * alt) : 0, x = areaX + i * passo + (passo - bw) / 2;
-    c.fillStyle = COR.pri; c.beginPath(); c.roundRect(x, base - h, bw, h, [8, 8, 0, 0]); c.fill();
+    c.fillStyle = COR.perigo; c.beginPath(); c.roundRect(x, base - h, bw, h, [8, 8, 0, 0]); c.fill();
     c.textAlign = 'center';
     fonte(itens.length > 16 ? 17 : 22, 650); c.fillStyle = COR.texto; c.fillText(inteiro.format(n), x + bw / 2, base - h - 10);
     fonte(itens.length > 16 ? 16 : 20); c.fillStyle = COR.t2; c.fillText(rot, x + bw / 2, base + 28);
@@ -357,7 +364,7 @@ async function imagemPainel() {
   });
   y += 330 + 30;
 
-  const barras = (titulo, lista, corDe) => {
+  const barras = (titulo, lista, corDe, total) => {
     const h = alturaBarras(lista.length);
     caixa(P, y, W - 2 * P, h);
     fonte(26, 650); c.fillStyle = COR.texto; c.fillText(titulo, P + 28, y + 46);
@@ -370,13 +377,13 @@ async function imagemPainel() {
       c.fillStyle = corDe(nome); c.beginPath(); c.roundRect(trX, ly - 8, Math.max(16, (n / mx) * trW), 16, 8); c.fill();
       c.textAlign = 'right';
       fonte(22, 700); c.fillStyle = COR.texto; c.fillText(inteiro.format(n), W - P - 90, ly + 8);
-      fonte(20); c.fillStyle = COR.t3; c.fillText(`${pct(n, r.total)}%`, W - P - 28, ly + 8);
+      fonte(20); c.fillStyle = COR.t3; c.fillText(`${pct(n, total)}%`, W - P - 28, ly + 8);
       c.textAlign = 'left';
     });
     y += h + 30;
   };
-  barras('Motivos', r.porMotivo, m => (m === SEM_MOTIVO ? COR.perigo : COR.pri));
-  barras(r.porColab.length > 10 ? 'Colaboradores (10 com mais quebras)' : 'Colaboradores', colabs, () => COR.pri);
+  barras(r.porColab.length > 10 ? 'Colaboradores (10 com mais quebras)' : 'Quebras por colaborador', colabs, () => COR.perigo, r.total);
+  if (r.porMotivo.length) barras('Motivos das autorizadas', r.porMotivo, () => COR.ok, r.autorizadas);
 
   fonte(19); c.fillStyle = COR.t3; c.fillText(atualizacao(), P, H - 34);
   return new Promise(ok => cv.toBlob(ok, 'image/png'));

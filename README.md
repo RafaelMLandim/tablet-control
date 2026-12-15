@@ -64,9 +64,13 @@ Clique em **Subir planilhas** e escolha as duas de uma vez, arraste os arquivos 
 - **WCS** (exportação das quebras): usa Data, Código, Produto, Endereço da Quebra, Validade da quebra, Endereço recomendado, Validade recomendada e Usuário. Cada linha é um palete tirado fora do FEFO.
 - **Forms** (respostas de autorização): usa Data, Item, Rua, Empilhador, Tipo de quebra (o motivo) e Apontador.
 
-Cada quebra do WCS é ligada à resposta do Forms com o **mesmo item** (= código) e a **mesma rua** (= endereço da quebra), com até 24 horas de diferença. Havendo mais de uma resposta, vale a do mesmo dia e do mesmo empilhador (= usuário). Quebra sem resposta aparece como **Sem resposta no Forms**.
+O WCS é a base; o Forms é a validação. Cada linha do WCS fica em uma de três situações:
 
-- **Painel**: filtro por dia e por colaborador; quantidade de quebras, colaborador com mais quebras, quebras sem resposta, quebras por dia (ou por hora, com um dia escolhido), motivos e ranking de colaboradores. Os botões **Copiar imagem**, **Baixar imagem** e **Copiar texto** geram o painel para o grupo do WhatsApp.
-- **Quebras**: a lista de cada quebra com o motivo, com pesquisa e filtros por dia, colaborador e motivo.
+- **Autorizada**: existe resposta no Forms com o **mesmo item** (= código) e a **mesma rua** (= endereço da quebra), preenchida no mesmo dia ou até as **06h do dia seguinte**. Não conta como quebra de FEFO; o motivo vem do Forms.
+- **Endereço igual ao recomendado**: o endereço da quebra é o próprio endereço recomendado. Não conta.
+- **Quebra de FEFO**: o que sobra, sem resposta no Forms. É isso que o painel conta.
+
+- **Painel**: filtro por dia e por colaborador; quebras de FEFO e o % sobre as retiradas fora do FEFO, colaborador com mais quebras, autorizadas no Forms, quebras por dia (ou por hora, com um dia escolhido), ranking de colaboradores e motivos das autorizadas. Os botões **Copiar imagem**, **Baixar imagem** e **Copiar texto** geram o painel para o grupo do WhatsApp.
+- **Quebras**: a lista de cada linha do WCS com a situação, com pesquisa e filtros por dia, colaborador e situação/motivo.
 
 O backup (menu) inclui os dados dos dois módulos.

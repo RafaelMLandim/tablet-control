@@ -141,12 +141,19 @@ function mesmoNome(emp, usuario) {
   return a.some(p => p.length >= 3 && b.some(q => q === p || (p.length >= 4 && distancia(p, q) <= 2)));
 }
 const ms = dt => Date.parse(dt + 'Z');
-const JANELA = 24 * 36e5;   // o Forms costuma ser preenchido algumas horas depois da quebra
+const HORA = 36e5;
+/** O Forms vale do começo do dia da quebra até esta hora da madrugada do dia seguinte. */
+export const MADRUGADA_ATE = 6;
+const ANTES = 2 * HORA;   // tolerância para o Forms preenchido um pouco antes (quebra logo depois da meia-noite)
+export const IGUAL = 'Endereço igual ao recomendado';
 
 /**
- * Liga cada quebra do WCS à resposta do Forms do mesmo item e endereço, até 24 h de diferença.
- * Desempate: mesmo dia, depois mesmo empilhador, depois o horário mais próximo.
- * Um mesmo endereço pode ter vários paletes, então uma resposta pode valer para várias quebras.
+ * Classifica cada linha do WCS (um palete tirado fora do FEFO):
+ *  - 'igual':      o endereço da quebra é o próprio endereço recomendado → não conta;
+ *  - 'autorizada': há resposta no Forms com o mesmo item e o mesmo endereço da quebra, no mesmo dia
+ *                  ou até as 06h do dia seguinte → não conta como quebra de FEFO, e traz o motivo;
+ *  - 'quebra':     sem resposta no Forms → é quebra de FEFO.
+ * Uma resposta do Forms pode valer para vários paletes do mesmo item e endereço.
  */
 export function ligar(d) {
   const porItem = new Map();
@@ -156,19 +163,22 @@ export function ligar(d) {
   }
   return d.wcs.map(w => {
     const t = ms(w.dt), end = endereco(w.end), rec = endereco(w.endRec), dia = w.dt.slice(0, 10);
+    if (end && end === rec) return { ...w, dia, situacao: 'igual', motivo: IGUAL, apontador: '', empilhador: '', autorizado: false };
+    const ini = Math.min(ms(dia + 'T00:00:00'), t - ANTES);
+    const fim = ms(dia + 'T00:00:00') + (24 + MADRUGADA_ATE) * HORA;
     let melhor = null, nota = -1;
     for (const f of porItem.get(w.cod) || []) {
-      if (Math.abs(f.t - t) > JANELA || !f.ruaN) continue;
-      const pelaQuebra = f.ruaN === end || (end.length >= 3 && f.ruaN.length > end.length && f.ruaN.includes(end));
-      const pelaRecom = !pelaQuebra && rec && f.ruaN === rec;
-      if (!pelaQuebra && !pelaRecom) continue;
-      const n = (pelaQuebra ? 8 : 0) + (f.dt.slice(0, 10) === dia ? 4 : 0) + (mesmoNome(f.emp, w.usuario) ? 2 : 0)
-        + (1 - Math.abs(f.t - t) / JANELA);
+      if (f.t < ini || f.t > fim || !f.ruaN) continue;
+      // mesmo endereço; ou o Forms com vários endereços na mesma resposta ("B-09-A1 / B-10-A1")
+      const mesmo = f.ruaN === end || (end.length >= 3 && f.ruaN.length > end.length && f.ruaN.includes(end));
+      if (!mesmo) continue;
+      // desempate: mesmo empilhador, depois o horário mais próximo
+      const n = (mesmoNome(f.emp, w.usuario) ? 2 : 0) + (1 - Math.abs(f.t - t) / (48 * HORA));
       if (n > nota) { nota = n; melhor = f; }
     }
     return {
-      ...w, dia,
-      motivo: melhor?.tipo || (melhor ? 'Sem motivo informado' : SEM_MOTIVO),
+      ...w, dia, situacao: melhor ? 'autorizada' : 'quebra',
+      motivo: melhor ? melhor.tipo || 'Sem motivo informado' : SEM_MOTIVO,
       apontador: melhor?.apont || '', empilhador: melhor?.emp || '', autorizado: !!melhor,
     };
   });
