@@ -21,6 +21,15 @@ Os dados ficam só no navegador onde foram cadastrados. Use os botões no menu:
 
 Limpar os dados de navegação apaga o cadastro, então salve um backup de vez em quando.
 
+### Lixeira e cópias automáticas
+
+Na tela **Lixeira e cópias** (módulo Equipamentos):
+
+- **Lixeira**: aparelhos excluídos (com o histórico de manutenções) ficam 30 dias e podem ser restaurados.
+- **Cópias automáticas**: uma cópia por dia dos últimos 7 dias, feita na primeira vez que o sistema é aberto ou alterado no dia. Também é guardada uma cópia antes de carregar um backup ou de voltar para outra cópia. Dá para restaurar ou baixar como arquivo de backup.
+
+Lixeira e cópias ficam no mesmo navegador, então não substituem o **Salvar backup**. A Quebra de FEFO não entra nas cópias porque pode ser importada de novo a partir das planilhas.
+
 ## Importar a planilha
 
 ```bash
@@ -34,7 +43,7 @@ O primeiro comando lê a primeira aba da planilha (**Base Atual**: patrimônio, 
 
 - **Painel**: total de aparelhos; tablets por operação (corporativo x pessoal); celulares por operação; tablets funcionando, na TI e danificados; danos por tipo; há quanto tempo cada aparelho está na TI; custo total de manutenções.
 - **Aparelhos**: cadastro, busca e filtros. Daqui se envia o aparelho para a TI.
-- **Manutenção TI**: o que está na TI agora e há quantos dias, retorno com data e custo, e histórico.
+- **Manutenção TI**: o que está na TI agora e há quantos dias, valor gasto (só registro: o aparelho continua na TI; dá para lançar em vários de uma vez com **Lançar valor**), retorno com data e custo (já vem com o valor gasto), e histórico.
 - **Disponibilidade**: necessidade x disponível por operação. A necessidade é editada direto na tabela.
 - **Relatório**: texto pronto para copiar e colar no grupo do WhatsApp.
 
